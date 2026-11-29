@@ -7,9 +7,9 @@
 | 模块 | 目录 | 职责 |
 | --- | --- | --- |
 | core | `Scripts/core` | 卡牌数据、牌堆以及全部游戏规则判定，**不依赖任何引擎 API**，可独立单测 |
-| game | `Scripts/game` | 对局流程编排：开局、翻牌定主、出牌跟牌、补牌、计分与胜负 |
+| game | `Scripts/game` | 对局流程编排：开局、翻牌定主、出牌跟牌、补牌、计分与胜负；`AudioManager` 负责音效与 BGM |
 | ai | `Scripts/ai` | AI 出牌策略 |
-| ui | `Scripts/ui` | Cocos Creator 渲染与交互，驱动 `GameManager`，并通过回调更新画面 |
+| ui | `Scripts/ui` | Cocos Creator 渲染与交互，驱动 `GameManager`；`GameAssets` 预加载图片/音频并提供矢量回退 |
 
 ```
 ┌─────────┐  事件回调  ┌──────────┐   调用    ┌──────────┐
@@ -60,9 +60,14 @@
 
 ### ui（Cocos 渲染层）
 
-- **GameUI.ts**：在运行时用脚本创建全部 UI（背景、记分板、中间出牌区、手牌区、开始按钮、状态栏、结算面板），实例化 `GameManager` 并绑定回调，负责各类提示与刷新。
-- **HandController.ts**：管理一手牌的节点布局（扇形排列）、交互开关、合法牌高亮（合法牌上移放大，非法牌缩小下移）、出牌移除与补牌刷新。
-- **CardRenderer.ts**：绘制单张卡牌（白底、花点数、大小王、牌背朝上），支持离屏坐标渲染两张中间牌与手牌。
+- **GameUI.ts**：在运行时用脚本创建全部 UI（全屏桌面背景、标题、主牌徽章、记分板、中间出牌区、双方手牌区、开始按钮、状态栏、结算面板），布局按 1280×720；实例化 `GameManager` 并绑定回调，负责弹出动画、浮动得分文字、胜负音效与刷新。
+- **HandController.ts**：管理一手牌的节点布局（扇形排列，牌多时自动收紧间距）、交互开关、合法牌高亮（合法牌上移，非法牌缩小压暗）、出牌移除与补牌刷新。
+- **CardRenderer.ts**：单张牌渲染，优先使用 `GameAssets` 提供的图片帧；资源缺失时回退 Graphics 矢量绘制。
+- **GameAssets.ts**：预加载 `assets/resources` 下 62 张图片与 7 个音频，按 `{suit}_{rank}` 索引；加载失败不会中断游戏。
+
+### game/AudioManager.ts
+
+静态音频管理器，宿主节点下挂两条独立 `AudioSource`：音效轨用 `playOneShot`，BGM 轨循环播放。提供静音开关与 BGM 停止，场景销毁时由 `GameUI.onDestroy` 停止背景音乐。
 
 ## 数据流示例（一墩）
 
@@ -85,6 +90,20 @@
 | 翻牌定主 / 首出方 | `game/TrumpManager.ts` |
 | 墩结算与得分 | `game/RoundManager.ts` |
 | 胜负与再来一局 | `game/GameManager.ts` `endGame` |
+
+## 资产管线
+
+`tools/generate_assets.py` 是唯一的资产来源，运行 `python tools/generate_assets.py` 可完整重建：
+
+| 输出 | 数量 | 说明 |
+| --- | --- | --- |
+| `resources/images/card_*.png` | 54 | 4 花色 × 13 点数 + 大小王，计分牌带金色角标 |
+| `resources/images/card_back.png` | 1 | 牌背 |
+| `resources/images/table_bg.png` | 1 | 1280×720 牌桌背景 |
+| `resources/images/panel_*.png` / `btn_*.png` / `badge_*.png` | 6 | UI 面板、按钮、主牌徽章 |
+| `resources/audio/*.wav` | 7 | 出牌/发牌/赢/输/胜/负音效 + 16 秒循环 BGM |
+
+资源全部通过 `GameAssets.loadAll` 异步加载，任何一项失败都会计数但不中断；`CardRenderer` 检测到对应帧缺失即走矢量回退。
 
 ## 扩展建议
 

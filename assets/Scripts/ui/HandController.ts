@@ -1,15 +1,16 @@
-import { _decorator, Component, Node, Vec3, UITransform } from 'cc';
+import { _decorator, Component, Node, Vec3, UIOpacity } from 'cc';
 import { CardData, PlayerId } from '../core/Constants';
 import { CardRenderer } from './CardRenderer';
 const { ccclass } = _decorator;
 
-const CARD_SPACING = 60;
-const FAN_ANGLE = 15;
+const CARD_SPACING = 78;
+const FAN_ANGLE = 12;
 
 function cardKey(c: CardData): string {
   return `${c.suit}_${c.rank}`;
 }
 
+/** 手牌区：扇形布局、合法牌高亮、非法牌压暗。牌数多时自动收紧间距。 */
 @ccclass('HandController')
 export class HandController extends Component {
   private cards: Node[] = [];
@@ -17,7 +18,6 @@ export class HandController extends Component {
   private owner: PlayerId = PlayerId.Player;
   private onCardClickCallback: ((card: CardData) => void) | null = null;
   private validCards: Set<string> = new Set();
-  private currentCardData: CardData[] = [];
 
   setOwner(owner: PlayerId): void {
     this.owner = owner;
@@ -39,13 +39,10 @@ export class HandController extends Component {
 
   setHand(cards: CardData[]): void {
     this.clearHand();
-    this.currentCardData = cards;
 
     for (let i = 0; i < cards.length; i++) {
       const cardNode = new Node(`card_${i}`);
       const renderer = cardNode.addComponent(CardRenderer);
-      renderer.cardWidth = 80;
-      renderer.cardHeight = 120;
 
       if (this.owner === PlayerId.Player) {
         renderer.setCard(cards[i]);
@@ -60,13 +57,12 @@ export class HandController extends Component {
       cardNode.on(Node.EventType.TOUCH_END, () => {
         if (!this.isInteractive) return;
         if (this.validCards.size > 0 && !this.validCards.has(cardKey(cdata))) return;
-        if (this.onCardClickCallback) {
-          this.onCardClickCallback(cdata);
-        }
+        if (this.onCardClickCallback) this.onCardClickCallback(cdata);
       });
     }
 
     this.layoutCards();
+    this.updateCardAppearance();
   }
 
   private clearHand(): void {
@@ -76,18 +72,17 @@ export class HandController extends Component {
     }
     this.cards = [];
     this.validCards.clear();
-    this.currentCardData = [];
   }
 
   private layoutCards(): void {
     const count = this.cards.length;
-    const totalWidth = (count - 1) * CARD_SPACING;
+    const spacing = count > 1 ? Math.min(CARD_SPACING, 760 / (count - 1)) : 0;
+    const totalWidth = (count - 1) * spacing;
     const startX = -totalWidth / 2;
 
     for (let i = 0; i < count; i++) {
-      const x = startX + i * CARD_SPACING;
+      const x = startX + i * spacing;
       this.cards[i].setPosition(new Vec3(x, 0, 0));
-
       if (this.owner === PlayerId.Player && count > 1) {
         const angle = FAN_ANGLE * (i / (count - 1) - 0.5);
         this.cards[i].setRotationFromEuler(0, 0, angle);
@@ -101,11 +96,15 @@ export class HandController extends Component {
       const renderer = cardNode.getComponent(CardRenderer);
       const c = renderer?.getCard();
       const isValid = !c || this.validCards.size === 0 || this.validCards.has(cardKey(c));
-      const scale = isValid ? 1.0 : 0.85;
+
+      const scale = isValid ? 1.0 : 0.88;
       cardNode.setScale(new Vec3(scale, scale, 1));
 
-      const baseY = 0;
-      const yOffset = this.validCards.size > 0 ? (isValid ? 10 : -20) : 0;
+      let opacity = cardNode.getComponent(UIOpacity);
+      if (!opacity) opacity = cardNode.addComponent(UIOpacity);
+      opacity.opacity = isValid ? 255 : 105;
+
+      const yOffset = this.validCards.size > 0 ? (isValid ? 14 : -12) : 0;
       const pos = cardNode.getPosition();
       cardNode.setPosition(new Vec3(pos.x, yOffset, 0));
     }

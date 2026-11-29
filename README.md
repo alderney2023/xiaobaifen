@@ -5,8 +5,9 @@
 ## 快速开始
 
 1. 安装 [Cocos Creator 3.8.x](https://www.cocos.com/creator)（本项目使用 3.8.8）。
-2. 用 Cocos Dashboard 打开本目录 `E:\Tao\game_dev\xiaobaifen` 作为项目。
+2. 用 Cocos Dashboard 打开本目录（当前为 `D:\Code\xiaobaifen`）作为项目。
 3. 打开场景 `assets/Scenes/Game.scene`，点击编辑器预览即可运行。
+4. 首次打开时编辑器会自动导入 `assets/resources` 下的图片与音频；进入游戏后先显示「正在准备牌桌…」，资源就绪后出现「开始游戏」按钮。
 
 ## 游戏规则
 
@@ -21,6 +22,9 @@
 
 ```
 assets/
+├── resources/              # 程序化生成的美术与音频（动态加载）
+│   ├── images/             #   54 张牌面 + 牌背 + 桌面背景 + UI 图片
+│   └── audio/              #   6 个音效 + 1 段循环 BGM
 ├── Scenes/
 │   └── Game.scene          # 唯一游戏场景（UI 由代码动态创建）
 └── Scripts/
@@ -31,17 +35,29 @@ assets/
     ├── game/               # 游戏流程
     │   ├── GameManager.ts  #   总控：开局、出牌、跟牌、补牌、胜负
     │   ├── RoundManager.ts #   单墩结算
-    │   └── TrumpManager.ts #   翻牌定主
+    │   ├── TrumpManager.ts #   翻牌定主
+    │   └── AudioManager.ts #   音效与 BGM 播放
     ├── ai/
     │   └── AIPlayer.ts     #   AI 策略（独立模块，当前流程使用 GameManager 内置 AI）
     └── ui/                 # UI 层
-        ├── GameUI.ts       #   场景搭建与事件绑定
+        ├── GameAssets.ts   #   资源预加载，缺资源时自动回退矢量绘制
+        ├── GameUI.ts       #   场景搭建、动画与事件绑定
         ├── HandController.ts # 手牌布局/交互/高亮
-        └── CardRenderer.ts #   单张牌渲染
+        └── CardRenderer.ts #   单张牌渲染（图片优先，Graphics 回退）
+tools/
+└── generate_assets.py      # 资产生成器（Pillow + wave）
 docs/
 ├── GAME_RULES.md           # 游戏规则（必读）
 └── ARCHITECTURE.md         # 代码架构说明
 ```
+
+## 美术与音效
+
+- 全部资产由 `tools/generate_assets.py` 程序化生成，无第三方素材依赖。
+- 需要重建时执行 `python tools/generate_assets.py`（依赖：`pip install Pillow`）。
+- 牌面文件名与 `Suit` / `Rank` 枚举数值对应：`card_{spade|heart|club|diamond|joker}_{点数}.png`。
+- 资源加载失败会自动回退到Graphics矢量绘制，游戏仍可正常进行。
+- UI 按 **1280×720** 设计分辨率布局。
 
 > 代码分层：`core`（无引擎依赖的纯逻辑）→ `game`（流程编排）→ `ui`（Cocos 渲染与交互），`ai` 提供可替换的 AI 策略。
 
