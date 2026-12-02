@@ -271,7 +271,6 @@ def make_button(w, h, pressed=False):
     out.paste(img, (0, 0), rmask)
     d = ImageDraw.Draw(out)
     d.rounded_rectangle([2, 2, w - 3, h - 3], radius=12, outline=(*GOLD, 245), width=2)
-    d.rounded_rectangle([7, 6, w - 8, h // 2], radius=8, outline=(255, 220, 160, 70), width=1)
     return out
 
 
