@@ -64,6 +64,7 @@
 - **HandController.ts**：管理一手牌的节点布局（扇形排列，牌多时自动收紧间距）、交互开关、合法牌高亮（合法牌上移，非法牌缩小压暗）、出牌移除与补牌刷新。
 - **CardRenderer.ts**：单张牌渲染，优先使用 `GameAssets` 提供的图片帧；资源缺失时回退 Graphics 矢量绘制。
 - **GameAssets.ts**：预加载 `assets/resources` 下 62 张图片与 7 个音频，按 `{suit}_{rank}` 索引；加载失败不会中断游戏。
+- **TutorialGuide.ts**：新手引导（A 方案），由 `GameUI` 持有，不触碰判定层。首次进入显示 3 页规则卡（目标 / 主牌 / 跟牌），看完写入 `localStorage` 并直接开局；首局在 `onTrumpRevealed` / `onTurnChanged` / `onRoundComplete` 三个回调上弹出情境气泡，每条每局仅一次且排队显示。清除 `localStorage` 的 `xbf_tutorial_v1` 可重新触发。
 
 ### game/AudioManager.ts
 

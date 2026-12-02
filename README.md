@@ -43,7 +43,8 @@ assets/
         ├── GameAssets.ts   #   资源预加载，缺资源时自动回退矢量绘制
         ├── GameUI.ts       #   场景搭建、动画与事件绑定
         ├── HandController.ts # 手牌布局/交互/高亮
-        └── CardRenderer.ts #   单张牌渲染（图片优先，Graphics 回退）
+        ├── CardRenderer.ts #   单张牌渲染（图片优先，Graphics 回退）
+        └── TutorialGuide.ts #  新手教程：首次规则卡 + 首局情境气泡
 tools/
 └── generate_assets.py      # 资产生成器（Pillow + wave）
 docs/
@@ -64,5 +65,6 @@ docs/
 ## 说明
 
 - UI 全部由脚本在运行时创建，场景文件本身只挂载 `GameUI`。
+- 首次进入游戏会显示 3 页规则卡（目标/主牌/跟牌），看完后直接开局；首局会在关键节点弹出情境气泡。教程状态存在浏览器 `localStorage` 的 `xbf_tutorial_v1`，之后不再出现；清除该键可重新查看规则卡。
 - 项目内的 `library/`、`temp/`、`profiles/` 等为编辑器生成物，已在 `.gitignore` 中忽略。
 - AI 采用内置贪心策略（`GameManager.aiChooseCard`）；`AIPlayer.ts` 为独立的策略实现，暂未接入主流程。

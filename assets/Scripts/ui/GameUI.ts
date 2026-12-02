@@ -10,6 +10,7 @@ import { AudioManager } from '../game/AudioManager';
 import { CardRenderer } from './CardRenderer';
 import { HandController } from './HandController';
 import { GameAssets } from './GameAssets';
+import { TutorialGuide } from './TutorialGuide';
 const { ccclass } = _decorator;
 
 /** 1280x720 布局下的完整游戏界面：图片资源 + 动画 + 音效 */
@@ -30,6 +31,7 @@ export class GameUI extends Component {
   private startBtnNode: Node | null = null;
   private gameOverNode: Node | null = null;
   private roundTimer: ReturnType<typeof setTimeout> | null = null;
+  private guide: TutorialGuide | null = null;
 
   private bgSprite: Sprite | null = null;
   private bgGraphics: Graphics | null = null;
@@ -40,41 +42,33 @@ export class GameUI extends Component {
   private resultPanelSprite: Sprite | null = null;
 
   onLoad(): void {
-    const steps: string[] = [];
-    const mark = (s: string): void => { steps.push(s); };
-    try {
-      mark('bg'); this.createBackground();
-      mark('title'); this.createTitle();
-      mark('trump'); this.createTrumpBadge();
-      mark('score'); this.createScoreBoard();
-      mark('center'); this.createCenterCards();
-      mark('playerHand'); this.createPlayerHand();
-      mark('aiHand'); this.createAIHand();
-      mark('status'); this.createStatusPanel();
-      mark('loadLabel'); this.createLoadLabel();
-      mark('startBtn'); this.createStartButton();
-      mark('gameOver'); this.createGameOverNode();
-      mark('audio'); AudioManager.init(this.node);
+    this.createBackground();
+    this.createTitle();
+    this.createTrumpBadge();
+    this.createScoreBoard();
+    this.createCenterCards();
+    this.createPlayerHand();
+    this.createAIHand();
+    this.createStatusPanel();
+    this.createLoadLabel();
+    this.createStartButton();
+    this.createGameOverNode();
+    AudioManager.init(this.node);
+    this.guide = new TutorialGuide(this.node);
 
-      GameAssets.loadAll((ok) => {
-        try {
-          this.applyImages();
-          if (this.loadLabel) this.loadLabel.node.active = false;
-          if (this.startBtnNode) this.startBtnNode.active = true;
-          if (ok) AudioManager.playBGM(0.28);
-          else {
-            this.setStatus(`资源加载失败 ${GameAssets.failedKeys.length} 项（详见屏幕上方）`);
-            this.showLoadFailures(GameAssets.failedKeys);
-          }
-        } catch (e) {
-          this.showDiagnostic('loadAll callback', steps, e as Error);
-        }
-      });
-      mark('waitLoad');
-    } catch (e) {
-      this.showDiagnostic('onLoad', steps, e as Error);
-      return;
-    }
+    GameAssets.loadAll((ok) => {
+      this.applyImages();
+      if (this.loadLabel) this.loadLabel.node.active = false;
+      if (ok) AudioManager.playBGM(0.28);
+      else this.setStatus('部分资源未载入，已切换为简约画面');
+
+      // 首次进入先看 3 页规则卡，看完直接开局；老玩家直接显示开始按钮
+      if (TutorialGuide.shouldShowIntro && this.guide) {
+        this.guide.showIntro(() => this.beginGame());
+      } else if (this.startBtnNode) {
+        this.startBtnNode.active = true;
+      }
+    });
 
     const callbacks: GameEventCallbacks = {
       onTrumpRevealed: (suit, card) => this.onTrumpRevealed(suit, card),
@@ -91,50 +85,6 @@ export class GameUI extends Component {
   onDestroy(): void {
     if (this.roundTimer) clearTimeout(this.roundTimer);
     AudioManager.stopBGM();
-  }
-
-  /** 运行时诊断：把异常和已完成步骤画到屏幕上，替代黑屏。定位后删除。 */
-  private showDiagnostic(where: string, steps: string[], err: Error): void {
-    console.error('[GameUI diagnostic]', where, steps.join(' > '), err);
-    const layer = new Node('__diagnostic');
-    layer.addComponent(UITransform).setContentSize(1280, 720);
-    this.node.addChild(layer);
-
-    const g = layer.addComponent(Graphics);
-    g.fillColor = new Color(20, 20, 28, 255);
-    g.rect(-640, -360, 1280, 720);
-    g.fill();
-
-    const msg = `${where}: ${err && err.message ? err.message : String(err)}`;
-    const stack = err && err.stack ? err.stack.split('\n').slice(0, 6).join('\n') : '';
-    this.makeLabel('运行错误（请把这段文字发给我）', 30, 1100, 60, 0, 250,
-      new Color(255, 120, 120), layer);
-    this.makeLabel(msg, 22, 1100, 90, 0, 160, new Color(255, 220, 120), layer);
-    this.makeLabel('已完成: ' + steps.join(' > '), 18, 1100, 60, 0, 70,
-      new Color(180, 230, 255), layer);
-    this.makeLabel(stack, 14, 1120, 240, 0, -120, new Color(200, 200, 200), layer);
-  }
-
-  /** 临时诊断：把加载失败的资源 key 列到屏幕上。定位后删除。 */
-  private showLoadFailures(keys: string[]): void {
-    const layer = new Node('__loadFailed');
-    layer.addComponent(UITransform).setContentSize(1280, 720);
-    this.node.addChild(layer);
-    const g = layer.addComponent(Graphics);
-    g.fillColor = new Color(24, 18, 18, 235);
-    g.rect(-640, -360, 1280, 720);
-    g.fill();
-    this.makeLabel(`资源加载失败 ${keys.length} 项（请把这段发给我）`, 28, 1160, 60, 0, 260,
-      new Color(255, 140, 140), layer);
-    const groups: Record<string, number> = { img: 0, aud: 0 };
-    for (const k of keys) {
-      if (k.startsWith('img:')) groups.img++;
-      else if (k.startsWith('aud:')) groups.aud++;
-    }
-    this.makeLabel(`图片失败: ${groups.img} / 62    音频失败: ${groups.aud} / 7`,
-      22, 1160, 50, 0, 200, new Color(255, 220, 120), layer);
-    const sample = keys.slice(0, 8).join('\n');
-    this.makeLabel(sample, 18, 1160, 260, 0, 30, new Color(200, 230, 255), layer);
   }
 
   // ---------------- 通用构件 ----------------
@@ -314,13 +264,7 @@ export class GameUI extends Component {
     sp.sizeMode = Sprite.SizeMode.CUSTOM;
     this.startBtnSprite = sp;
     this.makeLabel('开始游戏', 30, 230, 60, 0, 0, new Color(255, 240, 200), n);
-    n.on(Node.EventType.TOUCH_END, () => {
-      tween(n).to(0.07, { scale: new Vec3(0.93, 0.93, 1) })
-        .to(0.07, { scale: new Vec3(1, 1, 1) }).start();
-      n.active = false;
-      AudioManager.play('sfx_deal', 0.8);
-      this.gameManager?.startGame();
-    });
+    n.on(Node.EventType.TOUCH_END, () => this.beginGame());
     this.node.addChild(n);
     this.startBtnNode = n;
     n.active = false;
@@ -338,12 +282,26 @@ export class GameUI extends Component {
     if (this.statusLabel) this.statusLabel.string = text;
   }
 
+  /** 统一开局入口：规则卡读完 / 开始按钮点击都走这里 */
+  private beginGame(): void {
+    const n = this.startBtnNode;
+    if (n && n.active) {
+      tween(n).to(0.07, { scale: new Vec3(0.93, 0.93, 1) })
+        .to(0.07, { scale: new Vec3(1, 1, 1) }).start();
+      n.active = false;
+    }
+    AudioManager.play('sfx_deal', 0.8);
+    this.guide?.resetRound();
+    this.gameManager?.startGame();
+  }
+
   // ---------------- 事件回调 ----------------
 
   private onTrumpRevealed(suit: Suit, card: CardData): void {
     const symbol = suit === Suit.Joker ? '★' : SUIT_SYMBOLS[suit];
     if (this.trumpLabel) this.trumpLabel.string = `主牌 ${symbol} ${SUIT_NAMES[suit]}`;
     this.setStatus(`翻出 ${this.cardName(card)}　本局主牌：${SUIT_NAMES[suit]}`);
+    this.guide?.showOnce('trump', '翻出的花色就是本局主牌，主牌能压过普通牌');
   }
 
   private onCardPlayed(card: CardData, player: PlayerId, isLead: boolean): void {
@@ -373,6 +331,7 @@ export class GameUI extends Component {
     const won = result.winner === PlayerId.Player;
     const who = won ? '你' : '对手';
     this.setStatus(`本墩 ${who}赢下，得 ${result.points} 分`);
+    this.guide?.showOnce('score', '只有 5、10、K 计分，赢墩就拿走两张牌的分数');
     this.showFloatingText(`${who} +${result.points}`, won
       ? new Color(255, 222, 120) : new Color(180, 210, 255));
     AudioManager.play(won ? 'sfx_win' : 'sfx_lose', 0.8);
@@ -390,6 +349,7 @@ export class GameUI extends Component {
       this.playerHandCtrl?.setValidCards(valid);
       this.playerHandCtrl?.setInteractive(true);
       this.setStatus('轮到你出牌 · 点击高亮的牌');
+      this.guide?.showOnce('follow', '有同花色必须跟；点高亮抬起的牌才能出');
     } else {
       this.playerHandCtrl?.setInteractive(false);
       this.setStatus('对手思考中…');
@@ -397,6 +357,7 @@ export class GameUI extends Component {
   }
 
   private onGameOver(playerScore: number, aiScore: number, winner: string): void {
+    this.guide?.hideBubble();
     if (this.roundTimer) clearTimeout(this.roundTimer);
     if (this.centerCard1) this.centerCard1.node.active = false;
     if (this.centerCard2) this.centerCard2.node.active = false;
